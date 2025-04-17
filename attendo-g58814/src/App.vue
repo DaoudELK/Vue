@@ -28,11 +28,23 @@
         </RouterLink>
       </div>
 
-      <button
-        class="border border-gray-400 px-4 py-1 rounded bg-white text-gray-700 hover:bg-purple-600 hover:text-white transition"
-      >
-        Connexion avec Google
-      </button>
+      <div class="flex items-center space-x-4">
+        <span v-if="user" class="text-gray-700 font-semibold">{{ user.email }}</span>
+        <button
+          v-if="!user"
+          @click="login"
+          class="border border-gray-400 px-4 py-1 rounded bg-white text-gray-700 hover:bg-purple-600 hover:text-white transition"
+        >
+          Connexion avec Google
+        </button>
+        <button
+          v-else
+          @click="logout"
+          class="border border-gray-400 px-4 py-1 rounded bg-white text-gray-700 hover:bg-red-500 hover:text-white transition"
+        >
+          Déconnexion
+        </button>
+      </div>
     </nav>
 
     <!-- Contenu des vues -->
@@ -43,9 +55,30 @@
 </template>
 
 <script setup>
-// rien de spécial ici
-</script>
+import { ref, onMounted } from 'vue'
+import { supabase } from './lib/supabase'
+import { useRouter } from 'vue-router'
 
-<style scoped>
-/* Ajoutez des styles personnalisés ici si besoin */
-</style>
+const user = ref(null)
+const router = useRouter()
+
+onMounted(async () => {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession()
+  user.value = session?.user || null
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    user.value = session?.user || null
+  })
+})
+
+const login = async () => {
+  await supabase.auth.signInWithOAuth({ provider: 'google' })
+}
+
+const logout = async () => {
+  await supabase.auth.signOut()
+  router.push('/')
+}
+</script>
