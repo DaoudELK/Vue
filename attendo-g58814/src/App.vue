@@ -15,11 +15,13 @@
           Accueil
         </RouterLink>
         <RouterLink
+          v-if="user"
           to="/sessions"
           class="hover:text-purple-600 border-b-2 border-transparent hover:border-purple-600 transition"
         >
           Sessions
         </RouterLink>
+
         <RouterLink
           to="/apropos"
           class="hover:text-purple-600 border-b-2 border-transparent hover:border-purple-600 transition"

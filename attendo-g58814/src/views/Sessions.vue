@@ -7,7 +7,6 @@
     <!-- Ajoutez ici le contenu spécifique aux sessions -->
   </div>
 </template>
-
 <script setup>
-// Aucune logique JS nécessaire ici car la route est déjà protégée
+// Aucune logique JS ici car la route est protégée
 </script>
