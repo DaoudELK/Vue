@@ -1,12 +1,76 @@
 <template>
-  <div class="text-center mt-10">
-    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Sessions</h2>
+  <div class="p-6">
+    <Breadcrumb />
+    <h2 class="text-2xl font-bold text-gray-800 mb-4">Sessions</h2>
 
-    <!-- Contenu des sessions -->
-    <p class="text-gray-700">Voici la liste de vos sessions disponibles.</p>
-    <!-- Ajoutez ici le contenu spécifique aux sessions -->
+    <!-- Formulaire d'ajout -->
+    <div class="mb-6 flex items-center space-x-4">
+      <input
+        v-model="newLabel"
+        placeholder="Nom de la session"
+        class="border px-4 py-2 rounded w-1/3"
+      />
+      <button
+        @click="handleAdd"
+        class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition"
+      >
+        Ajouter
+      </button>
+    </div>
+
+    <!-- Table avec navigation -->
+    <table class="w-full border rounded">
+      <thead class="bg-gray-100">
+        <tr>
+          <th class="text-left px-4 py-2">Nom</th>
+          <th class="text-left px-4 py-2">Détails</th>
+          <th class="text-left px-4 py-2">Supprimer</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="session in sessions" :key="session.id" class="border-t">
+          <td class="px-4 py-2">{{ session.label }}</td>
+          <td class="px-4 py-2">
+            <router-link :to="`/sessions/${session.id}`" class="text-blue-600 hover:underline">
+              Voir détails
+            </router-link>
+          </td>
+          <td class="px-4 py-2">
+            <button @click="handleDelete(session.id)" class="text-red-600 hover:underline">
+              Supprimer
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>
+
 <script setup>
-// Aucune logique JS ici car la route est protégée
+import { ref, onMounted } from 'vue'
+import { getSessions, addSession, deleteSession } from '../service/listSessionsService'
+import Breadcrumb from '../components/Breadcrumb.vue'
+
+const sessions = ref([])
+const newLabel = ref('')
+
+const loadSessions = async () => {
+  sessions.value = await getSessions()
+}
+
+const handleAdd = async () => {
+  if (!newLabel.value) return
+  await addSession(newLabel.value)
+  newLabel.value = ''
+  await loadSessions()
+}
+
+const handleDelete = async (id) => {
+  await deleteSession(id)
+  await loadSessions()
+}
+
+onMounted(() => {
+  loadSessions()
+})
 </script>
