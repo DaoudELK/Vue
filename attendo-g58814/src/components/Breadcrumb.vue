@@ -26,27 +26,48 @@ import { supabase } from '@/lib/supabase'
 import { onMounted, ref } from 'vue'
 
 const route = useRoute()
-const sessionLabel = ref(null)
-
-const pathParts = route.path.split('/').filter(Boolean)
-
 const segments = ref([])
 
 onMounted(async () => {
+  const pathParts = route.path.split('/').filter(Boolean)
   const tempSegments = []
 
   for (let index = 0; index < pathParts.length; index++) {
     const segment = pathParts[index]
 
-    // cas particulier : on est dans /sessions/:id → on va chercher le label
+    // /sessions/:id → afficher label session
     if (pathParts[0] === 'sessions' && index === 1) {
-      const id = segment
-      const { data: session } = await supabase.from('session').select('label').eq('id', id).single()
+      const { data } = await supabase.from('session').select('label').eq('id', segment).single()
       tempSegments.push({
-        label: session?.label || segment,
+        label: data?.label || segment,
         path: '/' + pathParts.slice(0, index + 1).join('/'),
       })
-    } else {
+    } else if (pathParts[0] === 'events' && index === 1) {
+      const { data } = await supabase
+        .from('session_compo')
+        .select('ue, session')
+        .eq('id', segment)
+        .single()
+
+      if (data) {
+        tempSegments.push({
+          label: 'sessions',
+          path: `/sessions`,
+        })
+        tempSegments.push({
+          label: data.ue,
+          path: `/sessions/${data.session}`,
+        })
+        tempSegments.push({
+          label: 'Épreuves',
+          path: route.fullPath,
+        })
+        break
+      }
+    }
+
+    // Cas standard : garder le nom brut
+    else {
       tempSegments.push({
         label: segment,
         path: '/' + pathParts.slice(0, index + 1).join('/'),
@@ -55,13 +76,5 @@ onMounted(async () => {
   }
 
   segments.value = tempSegments
-})
-
-onMounted(async () => {
-  if (route.name === 'session-detail') {
-    const id = route.params.id.split(':')[0]
-    const { data: session } = await supabase.from('session').select().eq('id', id).single()
-    sessionLabel.value = session?.label || 'inconnue'
-  }
 })
 </script>

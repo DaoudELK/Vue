@@ -1,3 +1,4 @@
+<!-- 📄 src/pages/SessionDetail.vue -->
 <template>
   <div class="p-6">
     <Breadcrumb />
@@ -10,14 +11,20 @@
       <thead>
         <tr class="bg-gray-200">
           <th class="p-2 text-left">UE</th>
+          <th class="p-2 text-left">Action</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="ueName in ueList" :key="ueName">
+        <tr v-for="compo in ueList" :key="compo.id">
           <td class="p-2 border-t">
-            <router-link :to="`/ue/${ueName}`" class="text-blue-600 hover:underline">
-              {{ ueName }}
+            <router-link :to="`/events/${compo.id}`" class="text-blue-600 hover:underline">
+              {{ compo.ue }}
             </router-link>
+          </td>
+          <td class="p-2 border-t">
+            <button @click="removeUe(compo.ue)" class="text-red-600 hover:underline">
+              Supprimer
+            </button>
           </td>
         </tr>
       </tbody>
@@ -32,12 +39,7 @@
             {{ ue }}
           </option>
         </select>
-        <button
-          @click="addUe"
-          class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition"
-        >
-          Ajouter
-        </button>
+        <button @click="addUe" class="bg-blue-500 text-white px-4 py-1">Ajouter</button>
       </div>
     </div>
   </div>
@@ -57,16 +59,20 @@ const ueList = ref([])
 const allUe = ref([])
 const selectedUe = ref('')
 
-const availableUe = computed(() => allUe.value.filter((ue) => !ueList.value.includes(ue)))
+const availableUe = computed(() =>
+  allUe.value.filter((ue) => !ueList.value.map((c) => c.ue).includes(ue)),
+)
 
 onMounted(async () => {
   const { data: session } = await supabase.from('session').select().eq('id', sessionId).single()
-
   sessionName.value = session?.label || 'inconnue'
 
-  const { data: compo } = await supabase.from('session_compo').select('ue').eq('session', sessionId)
+  const { data: compos } = await supabase
+    .from('session_compo')
+    .select('id, ue')
+    .eq('session', sessionId)
 
-  ueList.value = compo ? compo.map((c) => c.ue) : []
+  ueList.value = compos || []
 
   const { data: all } = await supabase.from('ue').select('ue')
   allUe.value = all ? all.map((ue) => ue.ue) : []
@@ -75,12 +81,29 @@ onMounted(async () => {
 const addUe = async () => {
   if (!selectedUe.value) return
 
-  await supabase.from('session_compo').insert({
-    session: sessionId,
-    ue: selectedUe.value,
-  })
+  const { data } = await supabase
+    .from('session_compo')
+    .insert({
+      session: sessionId,
+      ue: selectedUe.value,
+    })
+    .select()
 
-  ueList.value.push(selectedUe.value)
-  selectedUe.value = ''
+  if (data && data.length > 0) {
+    ueList.value.push(data[0])
+    selectedUe.value = ''
+  }
+}
+
+const removeUe = async (ueName) => {
+  const { error } = await supabase
+    .from('session_compo')
+    .delete()
+    .eq('session', sessionId)
+    .eq('ue', ueName)
+
+  if (!error) {
+    ueList.value = ueList.value.filter((ue) => ue.ue !== ueName)
+  }
 }
 </script>

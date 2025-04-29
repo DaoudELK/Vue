@@ -1,9 +1,13 @@
+// 📄 src/router/index.js
 import { createRouter, createWebHistory } from 'vue-router'
 
 import Accueil from '../views/Accueil.vue'
 import Sessions from '../views/Sessions.vue'
 import Apropos from '../views/Apropos.vue'
-import { supabase } from '../lib/supabase' // ✅ IMPORT CORRECT
+import EventList from '../views/EventList.vue'
+import ExaminationRooms from '../views/ExaminationRooms.vue'
+
+import { supabase } from '../lib/supabase'
 
 const routes = [
   {
@@ -36,9 +40,18 @@ const routes = [
     path: '/sessions/:id',
     name: 'session-detail',
     component: () => import('@/views/SessionDetail.vue'),
-    props: true
-  }
-  
+    props: true,
+  },
+  {
+    path: '/examination/:id',
+    name: 'examination-rooms',
+    component: ExaminationRooms,
+  },
+  {
+    path: '/events/:sessionCompoId',
+    name: 'event-list',
+    component: EventList,
+  },
 ]
 
 const router = createRouter({

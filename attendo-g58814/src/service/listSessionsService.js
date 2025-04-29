@@ -1,26 +1,51 @@
-// src/service/listSessionsService.js
 import { supabase } from '../lib/supabase'
+
 const tableName = 'session'
 
-// Récupération des sessions (plus besoin de ORDER BY mois)
 export const getSessions = async () => {
-  const { data, error } = await supabase.from(tableName).select('*')
-  if (error) {
-    console.error('Erreur getSessions:', error.message)
-    return []
-  }
+  const { data } = await supabase.from(tableName).select('*')
+  return data || []
+}
+
+export const addSession = async (label) => {
+  const { data } = await supabase.from(tableName).insert([{ label }])
   return data
 }
 
-// Ajout d'une session (uniquement avec nom)
-export const addSession = async (label) => {
-  const { data, error } = await supabase.from(tableName).insert([{ label }])
-  if (error) {
-    console.error('Erreur addSession:', error.message)
-    return null
-  }
-  return data
-}
 export const deleteSession = async (id) => {
-  await supabase.from('session').delete().eq('id', id)
+  await supabase.from(tableName).delete().eq('id', id)
+}
+const addEvent = async () => {
+  if (!newEventLabel.value) return
+
+  const { data, error } = await supabase.from('event').insert([
+    {
+      label: newEventLabel.value,
+      session_compo: sessionCompoId,
+      completed: false,
+    },
+  ])
+
+  if (error) {
+    alert("Erreur à l'insertion : " + error.message)
+    return
+  }
+
+  if (data && data.length > 0) {
+    eventList.value.push(data[0])
+    newEventLabel.value = ''
+  }
+}
+const removeUe = async (ueName) => {
+  if (!confirm(`Supprimer l'UE ${ueName} de cette session ?`)) return
+
+  const { error } = await supabase
+    .from('session_compo')
+    .delete()
+    .eq('session', sessionId)
+    .eq('ue', ueName)
+
+  if (!error) {
+    ueList.value = ueList.value.filter((ue) => ue !== ueName)
+  }
 }
