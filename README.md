@@ -1,4 +1,3 @@
-
 # 🎓 Attendo — Gestion des sessions et épreuves
 
 Attendo est une application web développée avec **Vue 3** et **Supabase** pour gérer :
@@ -56,17 +55,6 @@ npm install
 npm run dev
 ```
 
----
-
-## 🔐 Configuration Supabase
-
-Crée un fichier `.env.local` :
-
-```env
-VITE_SUPABASE_URL=https://xxxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=xxxxxxxxxxxxxxxxxxxxxxxxx
-```
-
 Tu dois avoir les tables suivantes dans Supabase :
 
 - `session` (`id`, `label`)
@@ -89,6 +77,7 @@ Tu dois avoir les tables suivantes dans Supabase :
 
 ## 👨‍💻 Développé par
 
-**Zakaria Daoud (Daoud)**  
+**Daoud El Khamlichi**
+
 > Étudiant ESI - Web 3  
 > Projet Web2 Attendo — 2024/2025
