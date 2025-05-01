@@ -1,20 +1,20 @@
-<!-- 📄 src/pages/EventList.vue -->
 <template>
   <div class="p-6">
-    <Breadcrumb />
+    <Breadcrumb :items="breadcrumb" />
 
     <h2 class="text-2xl font-bold mb-4">
       Liste des épreuves de {{ ueCode }} (session : {{ sessionLabel }})
     </h2>
 
     <div class="flex gap-4 flex-wrap mb-6">
-      <div
+      <router-link
         v-for="event in eventList"
         :key="event.id"
-        class="w-40 h-24 border rounded flex items-center justify-center text-center shadow text-lg"
+        :to="`/epreuve/${event.id}/${event.label}`"
+        class="w-40 h-24 border rounded flex items-center justify-center text-center shadow text-lg bg-white hover:shadow-lg transition"
       >
         {{ event.label }}
-      </div>
+      </router-link>
     </div>
 
     <div>
@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import Breadcrumb from '@/components/Breadcrumb.vue'
@@ -49,6 +49,14 @@ const eventList = ref([])
 const newEventLabel = ref('')
 const ueCode = ref('')
 const sessionLabel = ref('')
+const sessionId = ref(null)
+
+const breadcrumb = computed(() => [
+  { label: 'Accueil', to: '/' },
+  { label: 'Sessions', to: '/sessions' },
+  { label: ueCode.value || 'UE', to: sessionId.value ? `/sessions/${sessionId.value}` : '' },
+  { label: 'Épreuves' },
+])
 
 onMounted(async () => {
   const { data: events } = await supabase
@@ -66,6 +74,7 @@ onMounted(async () => {
 
   if (compo) {
     ueCode.value = compo.ue
+    sessionId.value = compo.session
 
     const { data: session } = await supabase
       .from('session')

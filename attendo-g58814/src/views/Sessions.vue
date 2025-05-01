@@ -1,6 +1,6 @@
 <template>
   <div class="p-6">
-    <Breadcrumb />
+    <Breadcrumb :items="breadcrumb" />
     <h2 class="text-2xl font-bold text-gray-800 mb-4">Sessions</h2>
 
     <!-- Formulaire d'ajout -->
@@ -47,12 +47,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { getSessions, addSession, deleteSession } from '../service/listSessionsService'
 import Breadcrumb from '../components/Breadcrumb.vue'
 
 const sessions = ref([])
 const newLabel = ref('')
+
+// ✅ Breadcrumb dynamique
+const breadcrumb = computed(() => [{ label: 'Accueil', to: '/' }, { label: 'Sessions' }])
 
 const loadSessions = async () => {
   sessions.value = await getSessions()

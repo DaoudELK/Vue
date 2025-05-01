@@ -32,6 +32,11 @@ const routes = [
     meta: { breadcrumb: ['Accueil', 'Sessions'] },
   },
   {
+    path: '/epreuve/:id/:label',
+    name: 'examination-rooms',
+    component: () => import('@/views/ExaminationRooms.vue'),
+  },
+  {
     path: '/apropos',
     component: Apropos,
     meta: { breadcrumb: ['Accueil', 'À propos'] },
@@ -42,11 +47,7 @@ const routes = [
     component: () => import('@/views/SessionDetail.vue'),
     props: true,
   },
-  {
-    path: '/examination/:id',
-    name: 'examination-rooms',
-    component: ExaminationRooms,
-  },
+
   {
     path: '/events/:sessionCompoId',
     name: 'event-list',

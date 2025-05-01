@@ -1,7 +1,6 @@
-<!-- 📄 src/pages/SessionDetail.vue -->
 <template>
   <div class="p-6">
-    <Breadcrumb />
+    <Breadcrumb :items="breadcrumb" />
 
     <h2 class="text-2xl font-bold mb-4">
       Session <em>{{ sessionName }}</em>
@@ -58,6 +57,12 @@ const sessionName = ref('')
 const ueList = ref([])
 const allUe = ref([])
 const selectedUe = ref('')
+
+const breadcrumb = computed(() => [
+  { label: 'Accueil', to: '/' },
+  { label: 'Sessions', to: '/sessions' },
+  { label: sessionName.value || '...' },
+])
 
 const availableUe = computed(() =>
   allUe.value.filter((ue) => !ueList.value.map((c) => c.ue).includes(ue)),

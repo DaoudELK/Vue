@@ -1,24 +1,34 @@
 <template>
   <div class="p-6">
-    <h2 class="text-2xl font-bold mb-4">Liste des locaux pour Examen - {{ eventCode }}</h2>
+    <Breadcrumb :items="breadcrumb" />
+
+    <h2 class="text-2xl font-bold mb-4">Liste des locaux pour Épreuve - {{ eventLabel }}</h2>
 
     <div class="flex flex-wrap gap-4 mb-6">
       <div
         v-for="room in assignedRooms"
-        :key="room.room"
-        class="border p-4 rounded shadow w-40 text-center"
+        :key="room.id"
+        class="border p-4 rounded shadow w-40 text-center bg-white relative"
       >
         <div class="text-xl font-semibold">{{ room.label }}</div>
         <div class="text-sm text-gray-500 mb-2">0 / {{ room.capacity }}</div>
         <div class="font-bold">Surveillant</div>
-        <div class="uppercase text-xs">{{ room.supervisor }}</div>
+        <div class="uppercase text-xs mb-2">{{ room.supervisor || '-' }}</div>
+        <div class="mt-3">
+          <button
+            @click="removeRoom(room.id)"
+            class="w-full text-white text-sm bg-red-600 px-2 py-1 rounded hover:bg-red-700 transition"
+          >
+            Supprimer
+          </button>
+        </div>
       </div>
     </div>
 
     <div>
       <label class="block mb-2 font-semibold">Ajouter un local</label>
       <div class="flex gap-2">
-        <select v-model="selectedRoom" class="border p-2 rounded">
+        <select v-model="selectedRoom" class="border p-2 rounded w-full">
           <option disabled value="">Choisissez un local</option>
           <option v-for="room in availableRooms" :key="room.label" :value="room.label">
             {{ room.label }}
@@ -39,25 +49,54 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/lib/supabase'
+import Breadcrumb from '@/components/Breadcrumb.vue'
 
 const route = useRoute()
-const eventId = route.params.id
-const eventCode = ref('') // à remplir si tu veux afficher "4WEB3D" dynamiquement
+const eventId = parseInt(route.params.id)
+const eventLabel = route.params.label
 
 const allRooms = ref([])
 const assignedRooms = ref([])
 const selectedRoom = ref('')
+const sessionId = ref(null)
+const ueCode = ref('')
+
+const breadcrumb = computed(() => [
+  { label: 'Accueil', to: '/' },
+  { label: 'Sessions', to: '/sessions' },
+  { label: ueCode.value || 'UE', to: sessionId.value ? `/sessions/${sessionId.value}` : '' },
+  { label: 'Épreuves', to: sessionId.value ? `/events/${sessionCompoId.value}` : '' },
+  { label: 'Locaux' },
+])
 
 const availableRooms = computed(() =>
   allRooms.value.filter((room) => !assignedRooms.value.some((r) => r.room === room.label)),
 )
 
+const sessionCompoId = ref(null)
+
 onMounted(async () => {
-  // Charger tous les locaux
+  const { data: event } = await supabase
+    .from('event')
+    .select('label, session_compo')
+    .eq('id', eventId)
+    .single()
+  sessionCompoId.value = event?.session_compo || null
+
+  const { data: compos } = await supabase
+    .from('session_compo')
+    .select('ue, session')
+    .eq('id', sessionCompoId.value)
+    .single()
+
+  if (compos) {
+    ueCode.value = compos.ue
+    sessionId.value = compos.session
+  }
+
   const { data: rooms } = await supabase.from('room').select('*')
   allRooms.value = rooms || []
 
-  // Charger les locaux déjà assignés à l’épreuve
   const { data: examRooms } = await supabase
     .from('examination_room')
     .select('*')
@@ -66,8 +105,10 @@ onMounted(async () => {
   assignedRooms.value = (examRooms || []).map((r) => {
     const roomInfo = rooms.find((room) => room.label === r.room)
     return {
-      ...r,
+      id: r.id,
+      room: r.room,
       label: r.room,
+      supervisor: r.supervisor,
       capacity: roomInfo?.capacity || 0,
     }
   })
@@ -76,20 +117,39 @@ onMounted(async () => {
 const addRoom = async () => {
   if (!selectedRoom.value) return
 
-  await supabase.from('examination_room').insert({
-    event: eventId,
-    room: selectedRoom.value,
-    supervisor: '', // champ vide par défaut
-  })
+  const alreadyExists = assignedRooms.value.some((r) => r.room === selectedRoom.value)
+  if (alreadyExists) return
 
-  const roomInfo = allRooms.value.find((r) => r.label === selectedRoom.value)
-  assignedRooms.value.push({
-    room: selectedRoom.value,
-    label: selectedRoom.value,
-    supervisor: '',
-    capacity: roomInfo?.capacity || 0,
-  })
+  const insertResult = await supabase
+    .from('examination_room')
+    .insert({
+      event: eventId,
+      room: selectedRoom.value,
+      supervisor: 'ABE',
+    })
+    .select()
 
-  selectedRoom.value = ''
+  const inserted = insertResult.data
+  const insertError = insertResult.error
+
+  if (!insertError && inserted && inserted.length > 0) {
+    const roomInfo = allRooms.value.find((r) => r.label === selectedRoom.value)
+    assignedRooms.value.push({
+      id: inserted[0].id,
+      room: selectedRoom.value,
+      label: selectedRoom.value,
+      supervisor: 'ABE',
+      capacity: roomInfo?.capacity || 0,
+    })
+    selectedRoom.value = ''
+  }
+}
+
+const removeRoom = async (examinationRoomId) => {
+  const { error } = await supabase.from('examination_room').delete().eq('id', examinationRoomId)
+
+  if (!error) {
+    assignedRooms.value = assignedRooms.value.filter((room) => room.id !== examinationRoomId)
+  }
 }
 </script>
