@@ -47,6 +47,12 @@ const routes = [
     component: () => import('@/views/SessionDetail.vue'),
     props: true,
   },
+  {
+    path: '/events/:id/room/:roomLabel/attendance',
+    name: 'attendance',
+    component: () => import('@/views/AttendanceView.vue'),
+    props: true,
+  },
 
   {
     path: '/events/:sessionCompoId',

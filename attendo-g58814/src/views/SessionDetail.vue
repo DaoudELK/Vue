@@ -6,28 +6,31 @@
       Session <em>{{ sessionName }}</em>
     </h2>
 
-    <table class="w-full border">
-      <thead>
-        <tr class="bg-gray-200">
-          <th class="p-2 text-left">UE</th>
-          <th class="p-2 text-left">Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="compo in ueList" :key="compo.id">
-          <td class="p-2 border-t">
-            <router-link :to="`/events/${compo.id}`" class="text-blue-600 hover:underline">
-              {{ compo.ue }}
-            </router-link>
-          </td>
-          <td class="p-2 border-t">
-            <button @click="removeUe(compo.ue)" class="text-red-600 hover:underline">
-              Supprimer
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-for="(ueGroup, year) in groupedUe" :key="year" class="mb-8">
+      <h3 class="text-xl font-semibold mb-2">{{ year }}</h3>
+      <table class="w-full border">
+        <thead>
+          <tr class="bg-gray-200">
+            <th class="p-2 text-left">UE</th>
+            <th class="p-2 text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="compo in ueGroup" :key="compo.id">
+            <td class="p-2 border-t">
+              <router-link :to="`/events/${compo.id}`" class="text-blue-600 hover:underline">
+                {{ compo.ue }}
+              </router-link>
+            </td>
+            <td class="p-2 border-t text-right">
+              <button @click="removeUe(compo.ue)" class="text-red-600 hover:underline">
+                Supprimer
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
     <div class="mt-6">
       <label class="block mb-2">Ajouter une UE :</label>
@@ -63,6 +66,22 @@ const breadcrumb = computed(() => [
   { label: 'Sessions', to: '/sessions' },
   { label: sessionName.value || '...' },
 ])
+
+const getYearLabel = (code) => {
+  if (code.startsWith('1')) return '1ère année'
+  if (code.startsWith('2')) return '2ème année'
+  return '3ème'
+}
+
+const groupedUe = computed(() => {
+  const groups = {}
+  for (const compo of ueList.value) {
+    const year = getYearLabel(compo.ue)
+    if (!groups[year]) groups[year] = []
+    groups[year].push(compo)
+  }
+  return groups
+})
 
 const availableUe = computed(() =>
   allUe.value.filter((ue) => !ueList.value.map((c) => c.ue).includes(ue)),

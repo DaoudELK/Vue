@@ -11,9 +11,26 @@
         class="border p-4 rounded shadow w-40 text-center bg-white relative"
       >
         <div class="text-xl font-semibold">{{ room.label }}</div>
-        <div class="text-sm text-gray-500 mb-2">0 / {{ room.capacity }}</div>
+        <div
+          class="text-sm mb-2"
+          :class="
+            (examinationByRoom[room.id] || 0) >= room.capacity
+              ? 'text-red-600 font-bold'
+              : 'text-gray-500'
+          "
+        >
+          {{ examinationByRoom[room.id] || 0 }} / {{ room.capacity }}
+          <span
+            v-if="(examinationByRoom[room.id] || 0) >= room.capacity"
+            class="ml-1 bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5 rounded-full"
+          >
+            Salle pleine
+          </span>
+        </div>
+
         <div class="font-bold">Surveillant</div>
         <div class="uppercase text-xs mb-2">{{ room.supervisor || '-' }}</div>
+
         <div class="mt-3">
           <button
             @click="removeRoom(room.id)"
@@ -21,6 +38,19 @@
           >
             Supprimer
           </button>
+
+          <router-link
+            :to="{
+              name: 'attendance',
+              params: {
+                id: eventId,
+                roomLabel: room.label,
+              },
+            }"
+            class="block w-full text-center mt-2 text-white bg-blue-600 px-2 py-1 rounded hover:bg-blue-700 transition"
+          >
+            Prise de présence
+          </router-link>
         </div>
       </div>
     </div>
@@ -60,6 +90,8 @@ const assignedRooms = ref([])
 const selectedRoom = ref('')
 const sessionId = ref(null)
 const ueCode = ref('')
+const sessionCompoId = ref(null)
+const examinationByRoom = ref({})
 
 const breadcrumb = computed(() => [
   { label: 'Accueil', to: '/' },
@@ -73,9 +105,11 @@ const availableRooms = computed(() =>
   allRooms.value.filter((room) => !assignedRooms.value.some((r) => r.room === room.label)),
 )
 
-const sessionCompoId = ref(null)
-
 onMounted(async () => {
+  await loadData()
+})
+
+const loadData = async () => {
   const { data: event } = await supabase
     .from('event')
     .select('label, session_compo')
@@ -112,13 +146,24 @@ onMounted(async () => {
       capacity: roomInfo?.capacity || 0,
     }
   })
-})
+
+  const { data: examinations } = await supabase
+    .from('examination')
+    .select('examination_room')
+    .in(
+      'examination_room',
+      examRooms.map((r) => r.id),
+    )
+
+  const counts = {}
+  for (const e of examinations || []) {
+    counts[e.examination_room] = (counts[e.examination_room] || 0) + 1
+  }
+  examinationByRoom.value = counts
+}
 
 const addRoom = async () => {
   if (!selectedRoom.value) return
-
-  const alreadyExists = assignedRooms.value.some((r) => r.room === selectedRoom.value)
-  if (alreadyExists) return
 
   const insertResult = await supabase
     .from('examination_room')
@@ -133,14 +178,7 @@ const addRoom = async () => {
   const insertError = insertResult.error
 
   if (!insertError && inserted && inserted.length > 0) {
-    const roomInfo = allRooms.value.find((r) => r.label === selectedRoom.value)
-    assignedRooms.value.push({
-      id: inserted[0].id,
-      room: selectedRoom.value,
-      label: selectedRoom.value,
-      supervisor: 'ABE',
-      capacity: roomInfo?.capacity || 0,
-    })
+    await loadData() // recharge tout proprement
     selectedRoom.value = ''
   }
 }
@@ -149,7 +187,7 @@ const removeRoom = async (examinationRoomId) => {
   const { error } = await supabase.from('examination_room').delete().eq('id', examinationRoomId)
 
   if (!error) {
-    assignedRooms.value = assignedRooms.value.filter((room) => room.id !== examinationRoomId)
+    await loadData() // recharge la liste
   }
 }
 </script>
