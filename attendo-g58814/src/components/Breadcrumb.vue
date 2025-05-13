@@ -16,11 +16,14 @@
   </nav>
 </template>
 
-<script setup>
-defineProps({
-  items: {
-    type: Array,
-    required: true,
-  },
-})
+<script>
+export default {
+  name: 'Breadcrumb',
+  props: {
+    items: {
+      type: Array,
+      required: true
+    }
+  }
+}
 </script>

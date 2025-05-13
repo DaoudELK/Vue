@@ -1,7 +1,8 @@
 <template>
   <div class="p-6">
-    <Breadcrumb :items="breadcrumb" />
-    <h2 class="text-2xl font-bold text-gray-800 mb-4">Sessions</h2>
+    <PageHeader :breadcrumb="breadcrumb" titleClass="text-2xl font-bold text-gray-800">
+      Sessions
+    </PageHeader>
 
     <!-- Formulaire d'ajout -->
     <div class="mb-6 flex items-center space-x-4">
@@ -46,34 +47,46 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, computed } from 'vue'
+<script>
 import { getSessions, addSession, deleteSession } from '../service/listSessionsService'
-import Breadcrumb from '../components/Breadcrumb.vue'
+import PageHeader from '@/components/PageHeader.vue'
 
-const sessions = ref([])
-const newLabel = ref('')
-
-// ✅ Breadcrumb dynamique
-const breadcrumb = computed(() => [{ label: 'Accueil', to: '/' }, { label: 'Sessions' }])
-
-const loadSessions = async () => {
-  sessions.value = await getSessions()
+export default {
+  name: 'Sessions',
+  components: {
+    PageHeader
+  },
+  data() {
+    return {
+      sessions: [],
+      newLabel: ''
+    }
+  },
+  computed: {
+    breadcrumb() {
+      return [
+        { label: 'Accueil', to: '/' },
+        { label: 'Sessions' }
+      ]
+    }
+  },
+  mounted() {
+    this.loadSessions()
+  },
+  methods: {
+    async loadSessions() {
+      this.sessions = await getSessions()
+    },
+    async handleAdd() {
+      if (!this.newLabel) return
+      await addSession(this.newLabel)
+      this.newLabel = ''
+      await this.loadSessions()
+    },
+    async handleDelete(id) {
+      await deleteSession(id)
+      await this.loadSessions()
+    }
+  }
 }
-
-const handleAdd = async () => {
-  if (!newLabel.value) return
-  await addSession(newLabel.value)
-  newLabel.value = ''
-  await loadSessions()
-}
-
-const handleDelete = async (id) => {
-  await deleteSession(id)
-  await loadSessions()
-}
-
-onMounted(() => {
-  loadSessions()
-})
 </script>

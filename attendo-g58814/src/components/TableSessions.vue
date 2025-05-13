@@ -19,9 +19,18 @@
   </table>
 </template>
 
-<script setup>
-defineProps({
-  data: Array,
-  attributes: Array,
-})
+<script>
+export default {
+  name: 'TableSessions',
+  props: {
+    data: {
+      type: Array,
+      required: true
+    },
+    attributes: {
+      type: Array,
+      required: true
+    }
+  }
+}
 </script>

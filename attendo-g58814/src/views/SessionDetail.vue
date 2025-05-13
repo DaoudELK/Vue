@@ -1,10 +1,8 @@
 <template>
   <div class="p-6">
-    <Breadcrumb :items="breadcrumb" />
-
-    <h2 class="text-2xl font-bold mb-4">
+    <PageHeader :breadcrumb="breadcrumb">
       Session <em>{{ sessionName }}</em>
-    </h2>
+    </PageHeader>
 
     <div v-for="(ueGroup, year) in groupedUe" :key="year" class="mb-8">
       <h3 class="text-xl font-semibold mb-2">{{ year }}</h3>
@@ -47,87 +45,101 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+<script>
 import { supabase } from '@/lib/supabase'
-import Breadcrumb from '@/components/Breadcrumb.vue'
+import PageHeader from '@/components/PageHeader.vue'
 
-const route = useRoute()
-const sessionId = route.params.id.split(':')[0]
+export default {
+  name: 'SessionDetail',
+  components: {
+    PageHeader
+  },
+  data() {
+    return {
+      sessionName: '',
+      ueList: [],
+      allUe: [],
+      selectedUe: ''
+    }
+  },
+  computed: {
+    breadcrumb() {
+      return [
+        { label: 'Accueil', to: '/' },
+        { label: 'Sessions', to: '/sessions' },
+        { label: this.sessionName || '...' }
+      ]
+    },
+    groupedUe() {
+      const groups = {}
+      for (const compo of this.ueList) {
+        const year = this.getYearLabel(compo.ue)
+        if (!groups[year]) groups[year] = []
+        groups[year].push(compo)
+      }
+      return groups
+    },
+    availableUe() {
+      return this.allUe.filter((ue) => !this.ueList.map((c) => c.ue).includes(ue))
+    }
+  },
+  created() {
+    this.sessionId = this.$route.params.id.split(':')[0]
+  },
+  mounted() {
+    this.initializeData()
+  },
+  methods: {
+    getYearLabel(code) {
+      if (code.startsWith('1')) return '1ère année'
+      if (code.startsWith('2')) return '2ème année'
+      return '3ème'
+    },
+    async initializeData() {
+      const { data: session } = await supabase
+        .from('session')
+        .select()
+        .eq('id', this.sessionId)
+        .single()
+      this.sessionName = session?.label || 'inconnue'
 
-const sessionName = ref('')
-const ueList = ref([])
-const allUe = ref([])
-const selectedUe = ref('')
+      const { data: compos } = await supabase
+        .from('session_compo')
+        .select('id, ue')
+        .eq('session', this.sessionId)
 
-const breadcrumb = computed(() => [
-  { label: 'Accueil', to: '/' },
-  { label: 'Sessions', to: '/sessions' },
-  { label: sessionName.value || '...' },
-])
+      this.ueList = compos || []
 
-const getYearLabel = (code) => {
-  if (code.startsWith('1')) return '1ère année'
-  if (code.startsWith('2')) return '2ème année'
-  return '3ème'
-}
+      const { data: all } = await supabase.from('ue').select('ue')
+      this.allUe = all ? all.map((ue) => ue.ue) : []
+    },
+    async addUe() {
+      if (!this.selectedUe) return
 
-const groupedUe = computed(() => {
-  const groups = {}
-  for (const compo of ueList.value) {
-    const year = getYearLabel(compo.ue)
-    if (!groups[year]) groups[year] = []
-    groups[year].push(compo)
-  }
-  return groups
-})
+      const { data } = await supabase
+        .from('session_compo')
+        .insert({
+          session: this.sessionId,
+          ue: this.selectedUe
+        })
+        .select()
 
-const availableUe = computed(() =>
-  allUe.value.filter((ue) => !ueList.value.map((c) => c.ue).includes(ue)),
-)
+      if (data && data.length > 0) {
+        this.ueList.push(data[0])
+        this.selectedUe = ''
+      }
+    },
+    async removeUe(ueName) {
+      const { error } = await supabase
+        .from('session_compo')
+        .delete()
+        .eq('session', this.sessionId)
+        .eq('ue', ueName)
 
-onMounted(async () => {
-  const { data: session } = await supabase.from('session').select().eq('id', sessionId).single()
-  sessionName.value = session?.label || 'inconnue'
-
-  const { data: compos } = await supabase
-    .from('session_compo')
-    .select('id, ue')
-    .eq('session', sessionId)
-
-  ueList.value = compos || []
-
-  const { data: all } = await supabase.from('ue').select('ue')
-  allUe.value = all ? all.map((ue) => ue.ue) : []
-})
-
-const addUe = async () => {
-  if (!selectedUe.value) return
-
-  const { data } = await supabase
-    .from('session_compo')
-    .insert({
-      session: sessionId,
-      ue: selectedUe.value,
-    })
-    .select()
-
-  if (data && data.length > 0) {
-    ueList.value.push(data[0])
-    selectedUe.value = ''
-  }
-}
-
-const removeUe = async (ueName) => {
-  const { error } = await supabase
-    .from('session_compo')
-    .delete()
-    .eq('session', sessionId)
-    .eq('ue', ueName)
-
-  if (!error) {
-    ueList.value = ueList.value.filter((ue) => ue.ue !== ueName)
+      if (!error) {
+        this.ueList = this.ueList.filter((ue) => ue.ue !== ueName)
+      }
+    }
   }
 }
 </script>

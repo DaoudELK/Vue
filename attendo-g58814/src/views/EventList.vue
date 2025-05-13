@@ -1,10 +1,8 @@
 <template>
   <div class="p-6">
-    <Breadcrumb :items="breadcrumb" />
-
-    <h2 class="text-2xl font-bold mb-4">
+    <PageHeader :breadcrumb="breadcrumb">
       Liste des épreuves de {{ ueCode }} (session : {{ sessionLabel }})
-    </h2>
+    </PageHeader>
 
     <div class="flex gap-4 flex-wrap mb-6">
       <router-link
@@ -36,73 +34,85 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+<script>
 import { supabase } from '@/lib/supabase'
-import Breadcrumb from '@/components/Breadcrumb.vue'
+import PageHeader from '@/components/PageHeader.vue'
 
-const route = useRoute()
-const sessionCompoId = parseInt(route.params.sessionCompoId)
+export default {
+  name: 'EventList',
+  components: {
+    PageHeader
+  },
+  data() {
+    return {
+      eventList: [],
+      newEventLabel: '',
+      ueCode: '',
+      sessionLabel: '',
+      sessionId: null,
+      sessionCompoId: parseInt(this.$route.params.sessionCompoId)
+    }
+  },
+  computed: {
+    breadcrumb() {
+      return [
+        { label: 'Accueil', to: '/' },
+        { label: 'Sessions', to: '/sessions' },
+        { label: this.ueCode || 'UE', to: this.sessionId ? `/sessions/${this.sessionId}` : '' },
+        { label: 'Épreuves' }
+      ]
+    }
+  },
+  mounted() {
+    this.initializeData()
+  },
+  methods: {
+    async initializeData() {
+      const { data: events } = await supabase
+        .from('event')
+        .select('*')
+        .eq('session_compo', this.sessionCompoId)
 
-const eventList = ref([])
-const newEventLabel = ref('')
-const ueCode = ref('')
-const sessionLabel = ref('')
-const sessionId = ref(null)
+      this.eventList = events || []
 
-const breadcrumb = computed(() => [
-  { label: 'Accueil', to: '/' },
-  { label: 'Sessions', to: '/sessions' },
-  { label: ueCode.value || 'UE', to: sessionId.value ? `/sessions/${sessionId.value}` : '' },
-  { label: 'Épreuves' },
-])
+      const { data: compo } = await supabase
+        .from('session_compo')
+        .select('ue, session')
+        .eq('id', this.sessionCompoId)
+        .single()
 
-onMounted(async () => {
-  const { data: events } = await supabase
-    .from('event')
-    .select('*')
-    .eq('session_compo', sessionCompoId)
+      if (compo) {
+        this.ueCode = compo.ue
+        this.sessionId = compo.session
 
-  eventList.value = events || []
+        const { data: session } = await supabase
+          .from('session')
+          .select('label')
+          .eq('id', compo.session)
+          .single()
 
-  const { data: compo } = await supabase
-    .from('session_compo')
-    .select('ue, session')
-    .eq('id', sessionCompoId)
-    .single()
+        this.sessionLabel = session?.label || ''
+      }
+    },
+    async addEvent() {
+      if (!this.newEventLabel) return
 
-  if (compo) {
-    ueCode.value = compo.ue
-    sessionId.value = compo.session
+      const { data } = await supabase
+        .from('event')
+        .insert([
+          {
+            label: this.newEventLabel,
+            session_compo: this.sessionCompoId,
+            completed: false
+          }
+        ])
+        .select()
 
-    const { data: session } = await supabase
-      .from('session')
-      .select('label')
-      .eq('id', compo.session)
-      .single()
-
-    sessionLabel.value = session?.label || ''
-  }
-})
-
-const addEvent = async () => {
-  if (!newEventLabel.value) return
-
-  const { data } = await supabase
-    .from('event')
-    .insert([
-      {
-        label: newEventLabel.value,
-        session_compo: sessionCompoId,
-        completed: false,
-      },
-    ])
-    .select()
-
-  if (data && data.length > 0) {
-    eventList.value.push(data[0])
-    newEventLabel.value = ''
+      if (data && data.length > 0) {
+        this.eventList.push(data[0])
+        this.newEventLabel = ''
+      }
+    }
   }
 }
 </script>

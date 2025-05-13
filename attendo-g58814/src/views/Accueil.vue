@@ -1,6 +1,8 @@
 <template>
   <div class="text-center mt-10">
-    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Bienvenue sur Attendo 👋</h2>
+    <PageHeader>
+      Bienvenue sur Attendo 👋
+    </PageHeader>
 
     <div v-if="!user" class="text-gray-600 text-lg">
       Veuillez vous connecter pour accéder aux sessions et aux fonctionnalités complètes.
@@ -13,20 +15,32 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted } from 'vue'
+<script>
 import { supabase } from '../lib/supabase'
+import PageHeader from '@/components/PageHeader.vue'
 
-const user = ref(null)
+export default {
+  name: 'Accueil',
+  components: {
+    PageHeader
+  },
+  data() {
+    return {
+      user: null
+    }
+  },
+  mounted() {
+    this.initializeAuth()
+  },
+  methods: {
+    async initializeAuth() {
+      const { data: { session } } = await supabase.auth.getSession()
+      this.user = session?.user || null
 
-onMounted(async () => {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession()
-  user.value = session?.user || null
-
-  supabase.auth.onAuthStateChange((_event, session) => {
-    user.value = session?.user || null
-  })
-})
+      supabase.auth.onAuthStateChange((_event, session) => {
+        this.user = session?.user || null
+      })
+    }
+  }
+}
 </script>

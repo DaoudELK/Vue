@@ -1,8 +1,8 @@
 <template>
   <div class="p-6">
-    <Breadcrumb :items="breadcrumb" />
-
-    <h2 class="text-2xl font-bold mb-4">Liste des locaux pour Épreuve - {{ eventLabel }}</h2>
+    <PageHeader :breadcrumb="breadcrumb">
+      Liste des locaux pour Épreuve - {{ eventLabel }}
+    </PageHeader>
 
     <div class="flex flex-wrap gap-4 mb-6">
       <div
@@ -13,15 +13,11 @@
         <div class="text-xl font-semibold">{{ room.label }}</div>
         <div
           class="text-sm mb-2"
-          :class="
-            (examinationByRoom[room.id] || 0) >= room.capacity
-              ? 'text-red-600 font-bold'
-              : 'text-gray-500'
-          "
+          :class="isRoomFull(room) ? 'text-red-600 font-bold' : 'text-gray-500'"
         >
-          {{ examinationByRoom[room.id] || 0 }} / {{ room.capacity }}
+          {{ getRoomOccupancy(room) }} / {{ room.capacity }}
           <span
-            v-if="(examinationByRoom[room.id] || 0) >= room.capacity"
+            v-if="isRoomFull(room)"
             class="ml-1 bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5 rounded-full"
           >
             Salle pleine
@@ -40,13 +36,7 @@
           </button>
 
           <router-link
-            :to="{
-              name: 'attendance',
-              params: {
-                id: eventId,
-                roomLabel: room.label,
-              },
-            }"
+            :to="getAttendanceRoute(room)"
             class="block w-full text-center mt-2 text-white bg-blue-600 px-2 py-1 rounded hover:bg-blue-700 transition"
           >
             Prise de présence
@@ -75,119 +65,186 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+<script>
 import { supabase } from '@/lib/supabase'
-import Breadcrumb from '@/components/Breadcrumb.vue'
+import PageHeader from '@/components/PageHeader.vue'
 
-const route = useRoute()
-const eventId = parseInt(route.params.id)
-const eventLabel = route.params.label
-
-const allRooms = ref([])
-const assignedRooms = ref([])
-const selectedRoom = ref('')
-const sessionId = ref(null)
-const ueCode = ref('')
-const sessionCompoId = ref(null)
-const examinationByRoom = ref({})
-
-const breadcrumb = computed(() => [
-  { label: 'Accueil', to: '/' },
-  { label: 'Sessions', to: '/sessions' },
-  { label: ueCode.value || 'UE', to: sessionId.value ? `/sessions/${sessionId.value}` : '' },
-  { label: 'Épreuves', to: sessionId.value ? `/events/${sessionCompoId.value}` : '' },
-  { label: 'Locaux' },
-])
-
-const availableRooms = computed(() =>
-  allRooms.value.filter((room) => !assignedRooms.value.some((r) => r.room === room.label)),
-)
-
-onMounted(async () => {
-  await loadData()
-})
-
-const loadData = async () => {
-  const { data: event } = await supabase
-    .from('event')
-    .select('label, session_compo')
-    .eq('id', eventId)
-    .single()
-  sessionCompoId.value = event?.session_compo || null
-
-  const { data: compos } = await supabase
-    .from('session_compo')
-    .select('ue, session')
-    .eq('id', sessionCompoId.value)
-    .single()
-
-  if (compos) {
-    ueCode.value = compos.ue
-    sessionId.value = compos.session
-  }
-
-  const { data: rooms } = await supabase.from('room').select('*')
-  allRooms.value = rooms || []
-
-  const { data: examRooms } = await supabase
-    .from('examination_room')
-    .select('*')
-    .eq('event', eventId)
-
-  assignedRooms.value = (examRooms || []).map((r) => {
-    const roomInfo = rooms.find((room) => room.label === r.room)
+export default {
+  name: 'ExaminationRooms',
+  components: {
+    PageHeader
+  },
+  data() {
     return {
-      id: r.id,
-      room: r.room,
-      label: r.room,
-      supervisor: r.supervisor,
-      capacity: roomInfo?.capacity || 0,
+      allRooms: [],
+      assignedRooms: [],
+      selectedRoom: '',
+      sessionId: null,
+      ueCode: '',
+      sessionCompoId: null,
+      examinationByRoom: {},
+      eventId: parseInt(this.$route.params.id),
+      eventLabel: this.$route.params.label
     }
-  })
+  },
+  computed: {
+    breadcrumb() {
+      return [
+        { label: 'Accueil', to: '/' },
+        { label: 'Sessions', to: '/sessions' },
+        { label: this.ueCode || 'UE', to: this.sessionId ? `/sessions/${this.sessionId}` : '' },
+        { label: 'Épreuves', to: this.sessionId ? `/events/${this.sessionCompoId}` : '' },
+        { label: 'Locaux' }
+      ]
+    },
+    availableRooms() {
+      return this.allRooms.filter((room) => !this.assignedRooms.some((r) => r.room === room.label))
+    }
+  },
+  mounted() {
+    this.loadData()
+  },
+  methods: {
+    isRoomFull(room) {
+      return (this.examinationByRoom[room.id] || 0) >= room.capacity
+    },
+    getRoomOccupancy(room) {
+      return this.examinationByRoom[room.id] || 0
+    },
+    getAttendanceRoute(room) {
+      return {
+        name: 'attendance',
+        params: {
+          id: this.eventId,
+          roomLabel: room.label,
+        },
+      }
+    },
+    async loadData() {
+      try {
+        const { data: event } = await this.fetchEventData()
+        if (!event) return
 
-  const { data: examinations } = await supabase
-    .from('examination')
-    .select('examination_room')
-    .in(
-      'examination_room',
-      examRooms.map((r) => r.id),
-    )
+        this.sessionCompoId = event?.session_compo || null
 
-  const counts = {}
-  for (const e of examinations || []) {
-    counts[e.examination_room] = (counts[e.examination_room] || 0) + 1
-  }
-  examinationByRoom.value = counts
-}
+        const { data: compos } = await this.fetchCompositionData()
+        if (compos) {
+          this.ueCode = compos.ue
+          this.sessionId = compos.session
+        }
 
-const addRoom = async () => {
-  if (!selectedRoom.value) return
+        const { data: rooms } = await this.fetchAllRooms()
+        this.allRooms = rooms || []
 
-  const insertResult = await supabase
-    .from('examination_room')
-    .insert({
-      event: eventId,
-      room: selectedRoom.value,
-      supervisor: 'ABE',
-    })
-    .select()
+        const { data: examRooms } = await this.fetchAssignedRooms()
+        this.assignedRooms = this.mapAssignedRooms(examRooms, rooms)
 
-  const inserted = insertResult.data
-  const insertError = insertResult.error
+        if (examRooms?.length > 0) {
+          const { data: examinations } = await this.fetchExaminations(examRooms)
+          this.examinationByRoom = this.countExaminationsByRoom(examinations)
+        }
+      } catch (error) {
+        console.error('Erreur lors du chargement des données:', error)
+        alert('Une erreur est survenue lors du chargement des données')
+      }
+    },
+    async fetchEventData() {
+      return await supabase
+        .from('event')
+        .select('label, session_compo')
+        .eq('id', this.eventId)
+        .single()
+    },
+    async fetchCompositionData() {
+      return await supabase
+        .from('session_compo')
+        .select('ue, session')
+        .eq('id', this.sessionCompoId)
+        .single()
+    },
+    async fetchAllRooms() {
+      return await supabase.from('room').select('*')
+    },
+    async fetchAssignedRooms() {
+      return await supabase
+        .from('examination_room')
+        .select('*')
+        .eq('event', this.eventId)
+    },
+    async fetchExaminations(examRooms) {
+      return await supabase
+        .from('examination')
+        .select('examination_room')
+        .in('examination_room', examRooms.map(r => r.id))
+    },
+    mapAssignedRooms(examRooms, allRooms) {
+      return (examRooms || []).map(r => {
+        const roomInfo = allRooms.find(room => room.label === r.room)
+        return {
+          id: r.id,
+          room: r.room,
+          label: r.room,
+          supervisor: r.supervisor,
+          capacity: roomInfo?.capacity || 0
+        }
+      })
+    },
+    countExaminationsByRoom(examinations) {
+      const counts = {}
+      for (const e of examinations || []) {
+        counts[e.examination_room] = (counts[e.examination_room] || 0) + 1
+      }
+      return counts
+    },
+    async addRoom() {
+      try {
+        if (!this.selectedRoom) return
 
-  if (!insertError && inserted && inserted.length > 0) {
-    await loadData() // recharge tout proprement
-    selectedRoom.value = ''
-  }
-}
+        const exists = await this.checkRoomExists()
+        if (exists) {
+          alert('Ce local est déjà assigné à cet événement')
+          return
+        }
 
-const removeRoom = async (examinationRoomId) => {
-  const { error } = await supabase.from('examination_room').delete().eq('id', examinationRoomId)
+        const { error } = await supabase
+          .from('examination_room')
+          .insert({
+            event: this.eventId,
+            room: this.selectedRoom,
+            supervisor: null
+          })
 
-  if (!error) {
-    await loadData() // recharge la liste
+        if (error) throw error
+
+        await this.loadData()
+        this.selectedRoom = ''
+      } catch (error) {
+        console.error('Erreur lors de l\'ajout du local:', error)
+        alert('Erreur lors de l\'ajout du local')
+      }
+    },
+    async checkRoomExists() {
+      const { data } = await supabase
+        .from('examination_room')
+        .select('id')
+        .eq('event', this.eventId)
+        .eq('room', this.selectedRoom)
+      return data && data.length > 0
+    },
+    async removeRoom(examinationRoomId) {
+      try {
+        const { error } = await supabase
+          .from('examination_room')
+          .delete()
+          .eq('id', examinationRoomId)
+
+        if (error) throw error
+        await this.loadData()
+      } catch (error) {
+        console.error('Erreur lors de la suppression du local:', error)
+        alert('Erreur lors de la suppression du local')
+      }
+    }
   }
 }
 </script>
