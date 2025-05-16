@@ -5,6 +5,24 @@
       <span v-if="currentSupervisor"> par {{ currentSupervisor }}</span>
     </PageHeader>
 
+    <!-- Compteur d'étudiants basé sur la capacité de la salle -->
+    <div class="mb-4 p-4 bg-gray-50 rounded-lg">
+      <div class="flex justify-between items-center">
+        <div>
+          <div class="text-sm font-medium text-gray-600">Occupation de la salle</div>
+          <div class="text-2xl font-bold" :class="getOccupancyClass()">
+            {{ presentMatricules.length }} / {{ roomCapacity }}
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-sm font-medium text-gray-600">Taux d'occupation</div>
+          <div class="text-2xl font-bold" :class="getOccupancyClass()">
+            {{ getOccupancyRate() }}%
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="mb-4">
       <label for="supervisor-select" class="block mb-1 font-semibold">
         Choisir/modifier le surveillant
@@ -38,14 +56,25 @@
           <label for="search-input" class="block mb-1 font-semibold">
             Recherche rapide
           </label>
-          <input
-            id="search-input"
-            v-model="searchQuery"
-            type="text"
-            placeholder="Rechercher..."
-            class="w-full border p-2 rounded"
-            @input="handleSearch"
-          />
+          <div class="flex gap-2">
+            <select 
+              v-model="searchType" 
+              class="border p-2 rounded"
+              @change="searchQuery = ''"
+            >
+              <option value="matricule">Par matricule</option>
+              <option value="nom">Par nom</option>
+              <option value="prenom">Par prénom</option>
+            </select>
+            <input
+              id="search-input"
+              v-model="searchQuery"
+              type="text"
+              :placeholder="`Rechercher par ${searchType}...`"
+              class="w-full border p-2 rounded"
+              @input="handleSearch"
+            />
+          </div>
           <!-- Suggestions de recherche -->
           <div v-if="showSuggestions && searchSuggestions.length > 0" 
                class="absolute z-10 bg-white border rounded-md shadow-lg mt-1 w-full max-h-60 overflow-y-auto">
@@ -53,7 +82,10 @@
                  :key="suggestion.matricule"
                  @click="selectSuggestion(suggestion)"
                  class="p-2 hover:bg-gray-100 cursor-pointer">
-              {{ suggestion.matricule }} - {{ suggestion.nom }} {{ suggestion.prenom }}
+              <div class="font-semibold">{{ suggestion.matricule }}</div>
+              <div class="text-sm text-gray-600">
+                {{ suggestion.nom }} {{ suggestion.prenom }}
+              </div>
             </div>
           </div>
         </div>
@@ -168,6 +200,46 @@
         </button>
       </div>
     </div>
+
+    <!-- Modal de confirmation avec fond clair -->
+    <div v-if="showConfirmationModal" class="fixed inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center z-50">
+      <div class="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4 border border-gray-200">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="p-2 bg-blue-100 rounded-full">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h3 class="text-lg font-semibold text-gray-800">Confirmation de transfert</h3>
+        </div>
+
+        <div class="mb-6">
+          <p class="text-gray-600 mb-2">
+            {{ transferType === 'supervisor' ? 'Le surveillant' : 'L\'étudiant' }} 
+            <span class="font-semibold text-gray-800">{{ selectedStudent?.matricule }} - {{ selectedStudent?.nom }} {{ selectedStudent?.prenom }}</span> 
+            est déjà présent dans une autre salle.
+          </p>
+          <p class="text-sm text-gray-500">
+            Voulez-vous le transférer dans cette salle ?
+          </p>
+        </div>
+
+        <div class="flex justify-end gap-3">
+          <button
+            @click="cancelTransfer"
+            class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            Annuler
+          </button>
+          <button
+            @click="confirmTransfer"
+            class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+          >
+            Confirmer le transfert
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -228,6 +300,9 @@ export default {
       { key: 'nom', label: 'NOM' },
       { key: 'prenom', label: 'PRÉNOM' }
     ]
+
+    // Ajout d'un nouveau ref pour le type de recherche
+    const searchType = ref('matricule') // 'matricule', 'nom', ou 'prenom'
 
     // Computed properties
     const uniqueGroups = computed(() => {
@@ -308,12 +383,20 @@ export default {
       searchTimeout = setTimeout(() => {
         if (searchQuery.value.length >= 2) {
           const query = searchQuery.value.toLowerCase()
+          
           searchSuggestions.value = students.value
-            .filter(student =>
-              student.matricule.toLowerCase().includes(query) ||
-              student.nom.toLowerCase().includes(query) ||
-              student.prenom.toLowerCase().includes(query)
-            )
+            .filter(student => {
+              switch (searchType.value) {
+                case 'matricule':
+                  return student.matricule.includes(searchQuery.value)
+                case 'nom':
+                  return student.nom.toLowerCase().includes(query)
+                case 'prenom':
+                  return student.prenom.toLowerCase().includes(query)
+                default:
+                  return false
+              }
+            })
             .slice(0, 5)
           showSuggestions.value = true
         } else {
@@ -324,7 +407,17 @@ export default {
     }
 
     const selectSuggestion = (suggestion) => {
-      searchQuery.value = `${suggestion.matricule} - ${suggestion.nom} ${suggestion.prenom}`
+      switch (searchType.value) {
+        case 'matricule':
+          searchQuery.value = suggestion.matricule
+          break
+        case 'nom':
+          searchQuery.value = suggestion.nom
+          break
+        case 'prenom':
+          searchQuery.value = suggestion.prenom
+          break
+      }
       showSuggestions.value = false
     }
 
@@ -341,16 +434,31 @@ export default {
       sortConfig.value.direction = sortConfig.value.direction === 'asc' ? 'desc' : 'asc'
     }
 
+    const showConfirmationModal = ref(false)
+    const selectedStudent = ref(null)
+    const transferType = ref('student') // 'student' ou 'supervisor'
+
     const togglePresence = async (matricule) => {
       const index = presentMatricules.value.indexOf(matricule)
 
       if (index === -1) {
-        await supabase
+        // Vérifier si l'étudiant est déjà dans une autre salle
+        const { data: existingExams } = await supabase
           .from('examination')
-          .delete()
+          .select('examination_room')
           .eq('student', matricule)
           .in('examination_room', examinationRoomIds.value)
+          .neq('examination_room', examinationRoomId.value)
 
+        if (existingExams && existingExams.length > 0) {
+          // L'étudiant est dans une autre salle, afficher la modal
+          selectedStudent.value = students.value.find(s => s.matricule === matricule)
+          transferType.value = 'student' // Définir le type comme étudiant
+          showConfirmationModal.value = true
+          return
+        }
+
+        // Si l'étudiant n'est dans aucune autre salle, procéder normalement
         await supabase
           .from('examination')
           .insert({ student: matricule, examination_room: examinationRoomId.value })
@@ -365,15 +473,99 @@ export default {
       }
     }
 
+    const confirmTransfer = async () => {
+      if (!selectedStudent.value) return
+
+      // Vérifier si c'est un surveillant ou un étudiant
+      const isSupervisor = teachers.value.some(t => t.acro === selectedStudent.value.matricule)
+
+      if (isSupervisor) {
+        // Supprimer le surveillant de toutes les autres salles
+        await supabase
+          .from('examination_room')
+          .update({ supervisor: null })
+          .eq('supervisor', selectedStudent.value.matricule)
+          .in('id', examinationRoomIds.value)
+
+        // Ajouter le surveillant à la salle actuelle
+        await supabase
+          .from('examination_room')
+          .update({ supervisor: selectedStudent.value.matricule })
+          .eq('id', examinationRoomId.value)
+
+        currentSupervisor.value = selectedStudent.value.matricule
+      } else {
+        // Supprimer l'étudiant de toutes les autres salles
+        await supabase
+          .from('examination')
+          .delete()
+          .eq('student', selectedStudent.value.matricule)
+          .in('examination_room', examinationRoomIds.value)
+
+        // Ajouter l'étudiant à la salle actuelle
+        await supabase
+          .from('examination')
+          .insert({ 
+            student: selectedStudent.value.matricule, 
+            examination_room: examinationRoomId.value 
+          })
+
+        presentMatricules.value.push(selectedStudent.value.matricule)
+      }
+      
+      // Réinitialiser et fermer la modal
+      selectedStudent.value = null
+      showConfirmationModal.value = false
+    }
+
+    const cancelTransfer = () => {
+      selectedStudent.value = null
+      showConfirmationModal.value = false
+    }
+
     const updateSupervisor = async () => {
       if (!selectedSupervisor.value || !examinationRoomId.value) return
 
+      const { data: existingRooms } = await supabase
+        .from('examination_room')
+        .select('id, room')
+        .eq('supervisor', selectedSupervisor.value)
+        .in('id', examinationRoomIds.value)
+        .neq('id', examinationRoomId.value)
+
+      if (existingRooms && existingRooms.length > 0) {
+        selectedStudent.value = {
+          matricule: selectedSupervisor.value,
+          nom: teachers.value.find(t => t.acro === selectedSupervisor.value)?.names || '',
+          prenom: ''
+        }
+        transferType.value = 'supervisor' // Définir le type comme surveillant
+        showConfirmationModal.value = true
+        return
+      }
+
+      // Si le surveillant n'est pas assigné ailleurs, procéder normalement
       await supabase
         .from('examination_room')
         .update({ supervisor: selectedSupervisor.value })
         .eq('id', examinationRoomId.value)
 
       currentSupervisor.value = selectedSupervisor.value
+    }
+
+    // Nouvelles méthodes
+    const roomCapacity = ref(0)
+
+    const getOccupancyRate = () => {
+      if (roomCapacity.value === 0) return 0
+      return Math.round((presentMatricules.value.length / roomCapacity.value) * 100)
+    }
+
+    const getOccupancyClass = () => {
+      const rate = getOccupancyRate()
+      if (rate >= 100) return 'text-red-600'
+      if (rate >= 80) return 'text-yellow-600'
+      return 'text-green-600'
     }
 
     // Watchers
@@ -387,7 +579,7 @@ export default {
 
       const { data: examRoom } = await supabase
         .from('examination_room')
-        .select('*')
+        .select('*, room:room(label, capacity)')
         .eq('event', eventId)
         .eq('room', roomLabel)
         .single()
@@ -395,6 +587,7 @@ export default {
       examinationRoomId.value = examRoom.id
       selectedSupervisor.value = examRoom.supervisor || ''
       currentSupervisor.value = examRoom.supervisor || ''
+      roomCapacity.value = examRoom.room?.capacity || 0
 
       const { data: allRooms } = await supabase
         .from('examination_room')
@@ -478,7 +671,16 @@ export default {
       handleSearch,
       selectSuggestion,
       sortBy,
-      toggleSortDirection
+      toggleSortDirection,
+      roomCapacity,
+      getOccupancyRate,
+      getOccupancyClass,
+      showConfirmationModal,
+      selectedStudent,
+      confirmTransfer,
+      cancelTransfer,
+      searchType,
+      transferType
     }
   }
 }
@@ -488,5 +690,21 @@ export default {
 .overflow-x-auto {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Animation pour la modal */
+.fixed {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 </style>

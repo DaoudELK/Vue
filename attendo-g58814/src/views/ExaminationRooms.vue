@@ -48,7 +48,11 @@
     <div>
       <label class="block mb-2 font-semibold">Ajouter un local</label>
       <div class="flex gap-2">
-        <select v-model="selectedRoom" class="border p-2 rounded w-full">
+        <select 
+          v-model="selectedRoom" 
+          class="border p-2 rounded min-w-[200px] w-full"
+          :disabled="isAdding"
+        >
           <option disabled value="">Choisissez un local</option>
           <option v-for="room in availableRooms" :key="room.label" :value="room.label">
             {{ room.label }}
@@ -56,9 +60,10 @@
         </select>
         <button
           @click="addRoom"
-          class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition"
+          class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition disabled:opacity-50 whitespace-nowrap"
+          :disabled="isAdding || !selectedRoom"
         >
-          Ajouter
+          {{ isAdding ? 'Ajout en cours...' : 'Ajouter' }}
         </button>
       </div>
     </div>
@@ -66,8 +71,13 @@
 </template>
 
 <script>
-import { supabase } from '@/lib/supabase'
+import { ref, onMounted } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { eventService } from '../service/eventService'
+import { sessionCompoService } from '../service/sessionCompoService'
+import { roomService } from '../service/roomService'
+import { examinationRoomService } from '../service/examinationRoomService'
+import { examinationService } from '../service/examinationService'
 
 export default {
   name: 'ExaminationRooms',
@@ -84,7 +94,8 @@ export default {
       sessionCompoId: null,
       examinationByRoom: {},
       eventId: parseInt(this.$route.params.id),
-      eventLabel: this.$route.params.label
+      eventLabel: this.$route.params.label,
+      isAdding: false
     }
   },
   computed: {
@@ -98,7 +109,9 @@ export default {
       ]
     },
     availableRooms() {
-      return this.allRooms.filter((room) => !this.assignedRooms.some((r) => r.room === room.label))
+      return this.allRooms.filter(room => 
+        !this.assignedRooms.some(assignedRoom => assignedRoom.room === room.label)
+      )
     }
   },
   mounted() {
@@ -122,60 +135,30 @@ export default {
     },
     async loadData() {
       try {
-        const { data: event } = await this.fetchEventData()
-        if (!event) return
+        const event = await eventService.getEventById(this.eventId)
+        this.sessionCompoId = event?.session_compo
 
-        this.sessionCompoId = event?.session_compo || null
-
-        const { data: compos } = await this.fetchCompositionData()
+        const compos = await sessionCompoService.getWithUeAndSession(this.sessionCompoId)
         if (compos) {
           this.ueCode = compos.ue
           this.sessionId = compos.session
         }
 
-        const { data: rooms } = await this.fetchAllRooms()
-        this.allRooms = rooms || []
+        this.allRooms = await roomService.getAll()
 
-        const { data: examRooms } = await this.fetchAssignedRooms()
-        this.assignedRooms = this.mapAssignedRooms(examRooms, rooms)
+        const examRooms = await examinationRoomService.getByEventId(this.eventId)
+        this.assignedRooms = this.mapAssignedRooms(examRooms, this.allRooms)
 
         if (examRooms?.length > 0) {
-          const { data: examinations } = await this.fetchExaminations(examRooms)
+          const examinations = await examinationService.getByRoomIds(
+            examRooms.map(r => r.id)
+          )
           this.examinationByRoom = this.countExaminationsByRoom(examinations)
         }
       } catch (error) {
         console.error('Erreur lors du chargement des données:', error)
         alert('Une erreur est survenue lors du chargement des données')
       }
-    },
-    async fetchEventData() {
-      return await supabase
-        .from('event')
-        .select('label, session_compo')
-        .eq('id', this.eventId)
-        .single()
-    },
-    async fetchCompositionData() {
-      return await supabase
-        .from('session_compo')
-        .select('ue, session')
-        .eq('id', this.sessionCompoId)
-        .single()
-    },
-    async fetchAllRooms() {
-      return await supabase.from('room').select('*')
-    },
-    async fetchAssignedRooms() {
-      return await supabase
-        .from('examination_room')
-        .select('*')
-        .eq('event', this.eventId)
-    },
-    async fetchExaminations(examRooms) {
-      return await supabase
-        .from('examination')
-        .select('examination_room')
-        .in('examination_room', examRooms.map(r => r.id))
     },
     mapAssignedRooms(examRooms, allRooms) {
       return (examRooms || []).map(r => {
@@ -197,48 +180,32 @@ export default {
       return counts
     },
     async addRoom() {
+      if (this.isAdding) return
+
       try {
         if (!this.selectedRoom) return
 
-        const exists = await this.checkRoomExists()
+        this.isAdding = true
+
+        const exists = await examinationRoomService.checkExists(this.eventId, this.selectedRoom)
         if (exists) {
           alert('Ce local est déjà assigné à cet événement')
           return
         }
 
-        const { error } = await supabase
-          .from('examination_room')
-          .insert({
-            event: this.eventId,
-            room: this.selectedRoom,
-            supervisor: null
-          })
-
-        if (error) throw error
-
+        await examinationRoomService.add(this.eventId, this.selectedRoom)
         await this.loadData()
         this.selectedRoom = ''
       } catch (error) {
         console.error('Erreur lors de l\'ajout du local:', error)
         alert('Erreur lors de l\'ajout du local')
+      } finally {
+        this.isAdding = false
       }
-    },
-    async checkRoomExists() {
-      const { data } = await supabase
-        .from('examination_room')
-        .select('id')
-        .eq('event', this.eventId)
-        .eq('room', this.selectedRoom)
-      return data && data.length > 0
     },
     async removeRoom(examinationRoomId) {
       try {
-        const { error } = await supabase
-          .from('examination_room')
-          .delete()
-          .eq('id', examinationRoomId)
-
-        if (error) throw error
+        await examinationRoomService.remove(examinationRoomId)
         await this.loadData()
       } catch (error) {
         console.error('Erreur lors de la suppression du local:', error)

@@ -91,8 +91,8 @@ export default {
   },
   methods: {
     getYearLabel(code) {
-      if (code.startsWith('1')) return '1ère année'
-      if (code.startsWith('2')) return '2ème année'
+      if (code.startsWith('1') || code.startsWith('2') ) return '1ère année'
+      if (code.startsWith('3') || code.startsWith('4')) return '2ème année'
       return '3ème'
     },
     async initializeData() {
